@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OptiFine Sky → Custom Skyboxes Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: kleines, ehrliches Werkzeug für Minecraft-Spieler, direkt benutzbar
+   IDEA: ein Himmelswürfel, der aufgeklappt zum Panorama wird
+   PICTURE: die Drop-Fläche selbst, mit Würfelnetz → Panorama gezeichnet
+   COLOUR and TYPE: Nachthimmel-Blau, Wolkenweiß, Grasgrün als Akzent; Pixelify Sans + Figtree
+   LAYOUT: Titel, große Drop-Fläche mit Optionen, darunter Ergebnis-Karten */
+:root{color-scheme:light dark;
+ --bg:light-dark(#eaf2fb,#0c1626);--panel:light-dark(#ffffff,#13233a);--ink:light-dark(#0c1a2c,#e7eef8);
+ --mute:light-dark(#4b5d73,#9fb1c8);--line:light-dark(#c8d6e6,#24395a);--acc:light-dark(#3e8f1f,#7bd34a);--acc-ink:light-dark(#fff,#0c1626);--warn:light-dark(#a23b1b,#ff9a76)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font:600 clamp(32px,5vw,48px)/1.05 "Pixelify Sans",Figtree,sans-serif;margin:0 0 10px;text-wrap:balance}
+.lead{color:var(--mute);max-width:62ch;margin:0 0 24px}
+.drop{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:center;background:var(--panel);border:2px dashed var(--line);border-radius:18px;padding:clamp(20px,3vw,36px);cursor:pointer;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over{border-color:var(--acc)}
+.drop:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.drop svg{width:100%;height:auto;display:block}
+.drop h2{font-size:22px;margin:0 0 6px}
+.drop p{margin:0 0 14px;color:var(--mute)}
+.btn{font:600 16px Figtree,sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:0;background:var(--acc);color:var(--acc-ink);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.opts{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:20px}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+select{font:16px Figtree,sans-serif;min-height:44px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
+.status{margin:22px 0 0;min-height:1.6em;font-weight:600}
+.status.err{color:var(--warn)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.head h2{margin:0;font-size:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card canvas{width:100%;aspect-ratio:2/1;display:block;background:#000}
+.card .meta{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card code{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.card .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto}
+.card small{color:var(--mute);font-size:13px;white-space:nowrap}
+.skip{margin-top:14px;color:var(--mute);font-size:14px}
+.how{color:var(--mute);font-size:15px;max-width:70ch}
+.how b{color:var(--ink)}
+@media(max-width:700px){.drop{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="band">
+ <h1>OptiFine Sky → Custom Skyboxes</h1>
+ <p class="lead">Zieh ein OptiFine-Ressourcenpaket (.zip) oder einzelne Sky-Bilder hier rein. Jeder Himmel im 3×2-Würfelformat wird lokal in ein 2:1-Panorama umgewandelt. Die fertigen PNGs oder das Resource Pack kannst du direkt herunterladen. Es wird nichts hochgeladen.</p>
+
+ <div class="drop" id="drop" tabindex="0" role="button" aria-label="Datei auswählen oder hier ablegen">
+  <svg viewBox="0 0 420 200" aria-hidden="true">
+   <g stroke="currentColor" stroke-opacity=".35" stroke-width="2">
+    <rect x="10" y="40" width="40" height="40" fill="#2b3f4f"/><rect x="50" y="40" width="40" height="40" fill="#8fa3b8"/><rect x="90" y="40" width="40" height="40" fill="#5c7088"/>
+    <rect x="10" y="80" width="40" height="40" fill="#e0703a"/><rect x="50" y="80" width="40" height="40" fill="#5c7088"/><rect x="90" y="80" width="40" height="40" fill="#5c7088"/>
+   </g>
+   <text x="70" y="150" text-anchor="middle" font-size="13" fill="currentColor" opacity=".7" font-family="Figtree,sans-serif">3 : 2 Würfel</text>
+   <path d="M150 80h60" stroke="var(--acc)" stroke-width="5" stroke-linecap="round"/><path d="M200 66l16 14-16 14" fill="none" stroke="var(--acc)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+   <defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fa3b8"/><stop offset=".48" stop-color="#5c7088"/><stop offset=".5" stop-color="#e0703a"/><stop offset=".52" stop-color="#2b3f4f"/><stop offset="1" stop-color="#1b2a36"/></linearGradient></defs>
+   <rect x="236" y="40" width="170" height="85" rx="3" fill="url(#sk)" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+   <text x="321" y="150" text-anchor="middle" font-size="13" fill="currentColor" opacity=".7" font-family="Figtree,sans-serif">2 : 1 Panorama</text>
+  </svg>
+  <div>
+   <h2>Pack oder Bilder ablegen</h2>
+   <p>.zip mit <code>assets/minecraft/optifine/sky/…</code> oder einzelne .png-Dateien</p>
+   <button class="btn" id="pick" type="button">Dateien auswählen</button>
+   <input type="file" id="file" accept=".zip,.png,image/png" multiple hidden>
+  </div>
+ </div>
+
+ <div class="opts">
+  <label for="size">Ausgabegröße
+   <select id="size">
+    <option value="auto">Wie Original (4 × Seitenlänge)</option>
+    <option value="2048" selected>2048 × 1024</option>
+    <option value="4096">4096 × 2048</option>
+    <option value="8192">8192 × 4096</option>
+   </select>
+  </label>
+  <label for="targetVersion">Minecraft-Zielversion (für neue pack.mcmeta)
+  <select id="targetVersion">
+   <option value="75" selected>1.21.11 (Format 75)</option>
+   <option value="69">1.21.9–1.21.10 (Format 69)</option>
+   <option value="64">1.21.7–1.21.8 (Format 64)</option>
+   <option value="55">1.21.5 (Format 55)</option>
+   <option value="46">1.21.4 (Format 46)</option>
+   <option value="42">1.21.2–1.21.3 (Format 42)</option>
+   <option value="34">1.21–1.21.1 (Format 34)</option>
+  </select>
+ </label>
+ <label for="metaMode">pack.mcmeta
+  <select id="metaMode">
+   <option value="generate" selected>Für Zielversion neu erstellen</option>
+   <option value="original">Original übernehmen (falls vorhanden)</option>
+  </select>
+ </label>
+ <label for="rot">Drehung (Mitte des Panoramas)
+   <select id="rot">
+    <option value="0" selected>0° – unteres linkes Feld in der Mitte</option>
+    <option value="90">90°</option>
+    <option value="180">180°</option>
+    <option value="270">270°</option>
+   </select>
+  </label>
+ </div>
+
+ <p class="status" id="status" aria-live="polite"></p>
+ <div class="bar" id="bar"><i></i></div>
+</main>
+
+<section class="band" id="res" hidden>
+ <div class="head">
+  <h2 id="resTitle">Ergebnisse</h2>
+  <button class="btn" id="zipAll" type="button">Als Resource Pack speichern</button>
+ </div>
+ <div class="grid" id="grid"></div>
+ <p class="skip" id="skip"></p>
+</section>
+
+<section class="band">
+ <p class="how"><b>So funktioniert's:</b> OptiFine speichert jeden Himmel als 3×2-Raster. Das Tool rechnet die sechs Flächen in ein 2:1-Panorama um. Die Seitenlänge wird aus Breite ÷ 3 (gerundet) berechnet; bei der Höhe sind 2 % Abweichung erlaubt. Bilder, die nicht zum Würfelraster passen (z. B. Sonne, Mond oder fertige Panoramas), werden übersprungen. Die Ausgabe liegt unter <code>assets/customskyboxes/sky/&lt;name&gt;.png</code>; Weltordner und Dateiname werden verbunden, z. B. <code>world0_sky1.png</code>. <code>pack.png</code> wird übernommen. <code>pack.mcmeta</code> wird standardmäßig passend zur ausgewählten Minecraft-Zielversion neu erstellt. Pro Durchlauf ist ein ZIP-Pack möglich; mehrere einzelne PNGs gehen gemeinsam. Ob deine Java-Mod genau diese Pfade und Namen lädt, muss mit ihrem Quellcode abgeglichen werden.</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const drop=$('drop'),file=$('file'),statusEl=$('status'),bar=$('bar'),grid=$('grid');
+let results=[],packName='sky',meta={};const used=new Set();
+function skyName(path){
+ const parts=path.replace(/\\/g,'/').split('/');const file=parts.pop().replace(/\.png$/i,'');
+ const i=parts.findIndex(x=>/^(optifine|mcpatcher)$/i.test(x));const sub=i>=0?parts.slice(i+2):[];
+ let n=[...sub,file].join('_').toLowerCase().replace(/[^a-z0-9_.-]+/g,'_').replace(/^[_.-]+|[_.-]+$/g,'')||'sky';
+ let m=n,k=2;while(used.has(m))m=n+'_'+k++;used.add(m);return m;
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Native browser downloads: works on GitHub Pages and offline.
+function downloadBlob(filename, blob){
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;a.download=filename;a.style.display='none';
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+function setStatus(t,err){statusEl.textContent=t;statusEl.className='status'+(err?' err':'')}
+function setProg(p){bar.style.display=p==null?'none':'block';bar.firstElementChild.style.width=((p||0)*100)+'%'}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+
+/* ---------- ZIP lesen ---------- */
+function zipEntries(buf){
+ const dv=new DataView(buf);let e=-1;
+ for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw new Error('Das ist keine gültige ZIP-Datei.');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[],td=new TextDecoder();
+ for(let k=0;k<n;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+  const flags=dv.getUint16(p+8,true);
+   if(flags&1)throw new Error('Verschlüsselte ZIP-Dateien werden nicht unterstützt.');
+   out.push({name:td.decode(new Uint8Array(buf,p+46,nl)),method,csize,off});p+=46+nl+xl+cl;
+ }
+ return out;
+}
+async function zipRead(buf,e){
+ const dv=new DataView(buf),nl=dv.getUint16(e.off+26,true),xl=dv.getUint16(e.off+28,true);
+ const data=new Uint8Array(buf,e.off+30+nl+xl,e.csize);
+ if(e.method===0)return new Blob([data]);
+ if(e.method===8)return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+ throw new Error('Unbekannte Kompression');
+}
+
+/* ---------- ZIP schreiben (unkomprimiert) ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function makeZip(files){
+ const te=new TextEncoder(),parts=[],central=[];let off=0;
+ for(const f of files){
+  const nm=te.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+  const h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);
+  parts.push(h.buffer,nm,f.data);
+  const c=new DataView(new ArrayBuffer(46));
+  c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  central.push(c.buffer,nm);off+=30+nm.length+sz;
+ }
+ const cs=central.reduce((a,b)=>a+(b.byteLength),0);
+ const e=new DataView(new ArrayBuffer(22));
+ e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...central,e.buffer],{type:'application/zip'});
+}
+
+/* ---------- Würfel → Panorama ---------- */
+async function convert(img,OW,rotDeg){
+ const W=img.width,H=img.height,F=Math.round(W/3),OH=OW/2,d=img.data,out=new Uint8ClampedArray(OW*OH*4);
+ // Feld-Ursprung [y,x]: S0..S3 = Seiten (links→rechts ringsum), 4 = oben, 5 = unten
+ const base=[[F,0],[F,F],[F,2*F],[0,2*F],[0,F],[0,0]];
+ const idx=(f,x,y)=>{let sx=x,sy=y;if(f===4){sy=x;sx=F-1-y}else if(f===5){sy=F-1-x;sx=y}return(Math.min(H-1,base[f][0]+sy)*W+Math.min(W-1,base[f][1]+sx))*4};
+ const rot=rotDeg*Math.PI/180;
+ for(let j=0;j<OH;j++){
+  const lat=Math.PI/2-(j+.5)/OH*Math.PI,cl=Math.cos(lat),y=Math.sin(lat);
+  for(let i=0;i<OW;i++){
+   const lon=(i+.5)/OW*2*Math.PI-Math.PI+rot,x=cl*Math.sin(lon),z=cl*Math.cos(lon);
+   const ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);let f,u,v;
+   if(ay>ax&&ay>az){if(y>0){f=4;u=x/ay;v=z/ay}else{f=5;u=x/ay;v=-z/ay}}
+   else if(ax>az){if(x>0){f=1;u=-z/ax;v=-y/ax}else{f=3;u=z/ax;v=-y/ax}}
+   else{if(z>0){f=0;u=x/az;v=-y/az}else{f=2;u=-x/az;v=-y/az}}
+   const px=Math.min(F-1,Math.max(0,(u+1)/2*F-.5)),py=Math.min(F-1,Math.max(0,(v+1)/2*F-.5));
+   const x0=px|0,y0=py|0,x1=Math.min(x0+1,F-1),y1=Math.min(y0+1,F-1),fx=px-x0,fy=py-y0;
+   const a=idx(f,x0,y0),b=idx(f,x1,y0),c=idx(f,x0,y1),e=idx(f,x1,y1),o=(j*OW+i)*4;
+   for(let k=0;k<4;k++)out[o+k]=(d[a+k]*(1-fx)+d[b+k]*fx)*(1-fy)+(d[c+k]*(1-fx)+d[e+k]*fx)*fy;
+  }
+  if(j%64===0)await tick();
+ }
+ return new ImageData(out,OW,OH);
+}
+
+async function blobToImageData(blob){
+ const bm=await createImageBitmap(blob);
+ const c=new OffscreenCanvas(bm.width,bm.height),x=c.getContext('2d');x.drawImage(bm,0,0);
+ return x.getImageData(0,0,bm.width,bm.height);
+}
+
+/* ---------- Ablauf ---------- */
+async function handle(files){
+ results=[];grid.innerHTML='';$('res').hidden=true;
+ const sizeSel=$('size').value,rot=+$('rot').value;
+ const jobs=[],skipped=[];meta={};used.clear();
+ try{
+  const zipCount=files.filter(f=>/\.zip$/i.test(f.name)).length;
+  if(zipCount>1)throw new Error('Bitte pro Durchlauf nur ein ZIP-Pack auswählen. Mehrere einzelne PNGs kannst du gemeinsam auswählen.');
+  setStatus('Lese Dateien…');setProg(0);
+  for(const f of files){
+   if(/\.zip$/i.test(f.name)){
+    packName=f.name.replace(/\.zip$/i,'');
+    const buf=await f.arrayBuffer();
+    const ents=zipEntries(buf).filter(e=>/\.png$/i.test(e.name)&&/(^|\/)(optifine|mcpatcher)\/sky\//i.test(e.name));
+    for(const e of ents)jobs.push({name:e.name,get:()=>zipRead(buf,e)});
+    for(const e of zipEntries(buf))if(e.name==='pack.mcmeta'||e.name==='pack.png')meta[e.name]=await zipRead(buf,e);
+   }else if(/\.png$/i.test(f.name)){
+    if(files.length===1)packName=f.name.replace(/\.png$/i,'');
+    jobs.push({name:f.name,get:async()=>f});
+   }
+  }
+  if(!jobs.length){setStatus('Keine Sky-Bilder gefunden. Im Pack müssen sie unter optifine/sky/ (oder mcpatcher/sky/) liegen.',true);setProg(null);return}
+  for(let n=0;n<jobs.length;n++){
+   const jb=jobs[n];setStatus(`Wandle um: ${jb.name.split('/').pop()} (${n+1}/${jobs.length})`);setProg(n/jobs.length);
+   const img=await blobToImageData(await jb.get());
+   const F=Math.round(img.width/3);
+   if(F<1||Math.abs(img.height-2*F)>0.02*2*F){skipped.push(jb.name.split('/').pop());continue}
+   const OW=sizeSel==='auto'?Math.min(8192,4*F):+sizeSel;
+   const pano=await convert(img,OW,rot);
+   const c=new OffscreenCanvas(pano.width,pano.height);c.getContext('2d').putImageData(pano,0,0);
+   const blob=await c.convertToBlob({type:'image/png'});
+   const sn=skyName(jb.name);
+   results.push({name:jb.name,sky:sn,path:'assets/customskyboxes/sky/'+sn+'.png',blob,pano,w:pano.width,h:pano.height});
+   addCard(results[results.length-1],results.length-1);
+  }
+  setProg(null);
+  $('skip').textContent=skipped.length?`Übersprungen (nicht 3:2): ${skipped.join(', ')}`:'';
+  if(!results.length){setStatus('Keine Bilder im 3:2-Würfelformat gefunden.',true);return}
+  setStatus(`Fertig: ${results.length} Himmel umgewandelt.`);
+  $('resTitle').textContent=results.length===1?'Ergebnis':`${results.length} Ergebnisse`;
+  $('zipAll').hidden=false;$('res').hidden=false;$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ }catch(err){setProg(null);setStatus('Fehler: '+(err&&err.message||err),true)}
+}
+
+function addCard(r,i){
+ const el=document.createElement('div');el.className='card';
+ el.innerHTML=`<canvas width="640" height="320"></canvas><div class="meta"><code>${esc(r.path)}</code><small>aus ${esc(r.name)}</small><div class="row"><small>${r.w} × ${r.h} px</small><button class="btn ghost" type="button" data-i="${i}">PNG speichern</button></div></div>`;
+ const cv=el.querySelector('canvas'),c=cv.getContext('2d');
+ createImageBitmap(r.pano).then(b=>c.drawImage(b,0,0,640,320));
+ grid.appendChild(el);
+}
+
+async function save(filename,data){
+ try{
+  const blob=data instanceof Blob?data:new Blob([data]);
+  downloadBlob(filename,blob);
+  setStatus(`Download gestartet: ${filename}`);
+ }catch(e){setStatus('Download fehlgeschlagen: '+(e&&e.message||e),true)}
+}
+
+grid.addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;const r=results[+b.dataset.i];
+ save(r.sky+'.png',r.blob)});
+$('zipAll').addEventListener('click',async()=>{
+ if(!results.length)return;
+ setStatus('Packe Resource Pack…');const te=new TextEncoder(),files=[];
+ let mc;
+ if($('metaMode').value==='original'&&meta['pack.mcmeta']){
+  mc=new Uint8Array(await meta['pack.mcmeta'].arrayBuffer());
+ }else{
+  const fmt=+$('targetVersion').value;
+  const pack={description:packName+' - Custom Skyboxes'};
+  if(fmt>=65){pack.min_format=fmt;pack.max_format=fmt;}
+  else{pack.pack_format=fmt;}
+  mc=te.encode(JSON.stringify({pack},null,2));
+ }
+ files.push({name:'pack.mcmeta',data:mc});
+ if(meta['pack.png'])files.push({name:'pack.png',data:new Uint8Array(await meta['pack.png'].arrayBuffer())});
+ for(const r of results)files.push({name:r.path,data:new Uint8Array(await r.blob.arrayBuffer())});
+ const zn=(packName.toLowerCase().replace(/[^a-z0-9_.-]+/g,'_')||'sky')+'_customskyboxes.zip';
+ save(zn,makeZip(files));
+});
+
+$('pick').addEventListener('click',e=>{e.stopPropagation();file.click()});
+drop.addEventListener('click',()=>file.click());
+drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();file.click()}});
+file.addEventListener('change',()=>{if(file.files.length)handle([...file.files]);file.value=''});
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files];if(f.length)handle(f)});
+}
+</script>
+</body>
+</html>
